@@ -1,13 +1,15 @@
 package com.evsystem.userservice.service;
 
-import com.evsystem.userservice.dto.LoginRequest;
-import com.evsystem.userservice.dto.LoginResponse;
-import com.evsystem.userservice.dto.RegisterRequest;
-import com.evsystem.userservice.dto.RegisterResponse;
+import com.evsystem.userservice.dto.*;
 import com.evsystem.userservice.model.User;
 import com.evsystem.userservice.model.UserRole;
 import com.evsystem.userservice.repository.UserRepository;
+import com.evsystem.userservice.security.CustomUserDetails;
+import com.evsystem.userservice.security.JwtService;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
@@ -18,11 +20,15 @@ public class UserService {
 
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
+    private final AuthenticationManager authenticationManager;
+    private final JwtService jwtService;
 
     @Autowired
-    public UserService(UserRepository userRepository, PasswordEncoder passwordEncoder) {
+    public UserService(UserRepository userRepository, PasswordEncoder passwordEncoder, AuthenticationManager authenticationManager, JwtService jwtService) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
+        this.authenticationManager = authenticationManager;
+        this.jwtService = jwtService;
     }
 
     public RegisterResponse register(RegisterRequest request){
@@ -52,19 +58,22 @@ public class UserService {
                 .build();
     }
 
-    public LoginResponse login(LoginRequest request) {
-        User user = userRepository.findByEmailId(request.getEmailId()).orElseThrow(() -> new RuntimeException("User does not exist! Try signup!"));
+    public AuthResponse login(LoginRequest request) {
+        Authentication authentication = authenticationManager.authenticate(new UsernamePasswordAuthenticationToken(request.getEmailId(), request.getPassword()));
 
-        if (!passwordEncoder.matches(request.getPassword(), user.getPassword())) {
-            throw new RuntimeException("Invalid credentials");
-        }
+        CustomUserDetails customUserDetails = (CustomUserDetails) authentication.getPrincipal();
 
-        return LoginResponse.builder()
-                .id(user.getId())
-                .emailId(user.getEmailId())
-                .fullName(user.getFullName())
-                .role(user.getRole())
-                .createdAt(user.getCreatedAt())
+        String accessToken = jwtService.generateAccessToken(customUserDetails);
+        String refreshToken = jwtService.generateRefreshToken(customUserDetails);
+
+        return AuthResponse.builder()
+                .id(customUserDetails.getId())
+                .emailId(customUserDetails.getUsername())
+                .fullName(customUserDetails.getFullName())
+                .role(customUserDetails.getRole())
+                .createdAt(customUserDetails.getCreatedAt())
+                .accessToken(accessToken)
+                .refreshToken(refreshToken)
                 .build();
     }
 }
