@@ -10,7 +10,10 @@ spring:
       ddl-auto: validate
   flyway:
     enabled: true
+    table: user_service_flyway_history
     locations: classpath:db/migration
+  config:
+    import: optional:file:../.env[.properties]
 server:
   port: 8081
 
